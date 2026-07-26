@@ -23,6 +23,26 @@ def get_db():
     return conn
 
 
+def get_user_by_email(email):
+    """Return the user row matching an email, or None if there is none."""
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM users WHERE email = ?", (email,)
+    ).fetchone()
+    db.close()
+    return row
+
+
+def get_user_by_id(user_id):
+    """Return the user row matching an id, or None if there is none."""
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    db.close()
+    return row
+
+
 def init_db():
     """Create tables if they don't already exist."""
     db = get_db()
