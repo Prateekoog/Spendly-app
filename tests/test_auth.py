@@ -112,3 +112,44 @@ def test_register_redirects_when_authenticated(client):
     _login(client)
     resp = client.get("/register")
     assert resp.status_code == 302
+
+
+def _register(client, name="Neha Rao", email="neha@spendly.com",
+              password="password123"):
+    return client.post(
+        "/register",
+        data={"name": name, "email": email, "password": password},
+        follow_redirects=False,
+    )
+
+
+# Registration creates a user, hashes the password, and signs them in.
+def test_register_creates_user_and_logs_in(client):
+    resp = _register(client)
+    assert resp.status_code == 302
+    with client.session_transaction() as sess:
+        assert sess.get("user_id") is not None
+    user = db.get_user_by_email("neha@spendly.com")
+    assert user is not None
+    assert user["password_hash"] != "password123"
+
+
+# Duplicate email is rejected, no session, form re-rendered.
+def test_register_duplicate_email_rejected(client):
+    resp = _register(client, email=EMAIL)  # EMAIL already seeded
+    assert resp.status_code == 200
+    with client.session_transaction() as sess:
+        assert "user_id" not in sess
+
+
+# Passwords shorter than 8 chars are rejected before any user is created.
+def test_register_short_password_rejected(client):
+    resp = _register(client, email="short@spendly.com", password="123")
+    assert resp.status_code == 200
+    assert db.get_user_by_email("short@spendly.com") is None
+
+
+# Missing fields are rejected.
+def test_register_missing_fields_rejected(client):
+    resp = _register(client, name="", email="", password="")
+    assert resp.status_code == 200

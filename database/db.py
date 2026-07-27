@@ -23,6 +23,22 @@ def get_db():
     return conn
 
 
+def create_user(name, email, password):
+    """Insert a new user with a hashed password and return the new id.
+
+    Raises sqlite3.IntegrityError if the email is already taken (UNIQUE).
+    """
+    db = get_db()
+    cur = db.execute(
+        "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+        (name, email, generate_password_hash(password)),
+    )
+    db.commit()
+    new_id = cur.lastrowid
+    db.close()
+    return new_id
+
+
 def get_user_by_email(email):
     """Return the user row matching an email, or None if there is none."""
     db = get_db()
@@ -41,6 +57,129 @@ def get_user_by_id(user_id):
     ).fetchone()
     db.close()
     return row
+
+
+# ------------------------------------------------------------------ #
+# Expenses                                                            #
+# ------------------------------------------------------------------ #
+
+def _date_filter(start, end):
+    """Build an optional 'date' range clause and its params.
+
+    Dates are 'YYYY-MM-DD' text, so lexicographic comparison is correct.
+    Returns (sql_fragment, params_list); the fragment is empty when no
+    bounds are given and always begins with ' AND ' otherwise.
+    """
+    clause = ""
+    params = []
+    if start:
+        clause += " AND date >= ?"
+        params.append(start)
+    if end:
+        clause += " AND date <= ?"
+        params.append(end)
+    return clause, params
+
+
+def create_expense(user_id, amount, category, date, description=None):
+    """Insert an expense for a user and return the new id."""
+    db = get_db()
+    cur = db.execute(
+        """
+        INSERT INTO expenses (user_id, amount, category, date, description)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (user_id, amount, category, date, description),
+    )
+    db.commit()
+    new_id = cur.lastrowid
+    db.close()
+    return new_id
+
+
+def get_expense_for_user(expense_id, user_id):
+    """Return an expense only if it belongs to this user, else None.
+
+    Scoping by user_id here is the authorization check — a user can never
+    read another user's expense through this helper.
+    """
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM expenses WHERE id = ? AND user_id = ?",
+        (expense_id, user_id),
+    ).fetchone()
+    db.close()
+    return row
+
+
+def get_expenses_for_user(user_id, start=None, end=None):
+    """Return a user's expenses (newest first), optionally date-filtered."""
+    clause, params = _date_filter(start, end)
+    db = get_db()
+    rows = db.execute(
+        "SELECT * FROM expenses WHERE user_id = ?" + clause
+        + " ORDER BY date DESC, id DESC",
+        [user_id] + params,
+    ).fetchall()
+    db.close()
+    return rows
+
+
+def update_expense(expense_id, user_id, amount, category, date, description=None):
+    """Update an expense the user owns. Returns rows affected (0 if not owned)."""
+    db = get_db()
+    cur = db.execute(
+        """
+        UPDATE expenses
+        SET amount = ?, category = ?, date = ?, description = ?
+        WHERE id = ? AND user_id = ?
+        """,
+        (amount, category, date, description, expense_id, user_id),
+    )
+    db.commit()
+    affected = cur.rowcount
+    db.close()
+    return affected
+
+
+def delete_expense(expense_id, user_id):
+    """Delete an expense the user owns. Returns rows affected (0 if not owned)."""
+    db = get_db()
+    cur = db.execute(
+        "DELETE FROM expenses WHERE id = ? AND user_id = ?",
+        (expense_id, user_id),
+    )
+    db.commit()
+    affected = cur.rowcount
+    db.close()
+    return affected
+
+
+def get_expense_summary(user_id, start=None, end=None):
+    """Return {'total': float, 'count': int} for a user's expenses."""
+    clause, params = _date_filter(start, end)
+    db = get_db()
+    row = db.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count "
+        "FROM expenses WHERE user_id = ?" + clause,
+        [user_id] + params,
+    ).fetchone()
+    db.close()
+    return {"total": row["total"], "count": row["count"]}
+
+
+def get_category_totals(user_id, start=None, end=None):
+    """Return [(category, total), ...] sorted by total desc, for analytics."""
+    clause, params = _date_filter(start, end)
+    db = get_db()
+    rows = db.execute(
+        "SELECT category, SUM(amount) AS total "
+        "FROM expenses WHERE user_id = ?" + clause
+        + " GROUP BY category ORDER BY total DESC",
+        [user_id] + params,
+    ).fetchall()
+    db.close()
+    return [(r["category"], r["total"]) for r in rows]
 
 
 def init_db():

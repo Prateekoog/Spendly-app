@@ -67,10 +67,10 @@ pytest
 |--------------------------------|-------------|
 | Landing page                   | Done        |
 | Footer links + T&C page (Ch 4) | Done        |
-| Database layer (users, expenses)| Pending (Ch 8) |
-| Auth: register / login / logout | Pending (Ch 9) |
-| Dashboard (summary + history)  | Pending     |
-| Date-range filtering           | Pending     |
-| CRUD on expenses               | Pending     |
-| Category analytics (charts)    | Pending     |
+| Database layer (users, expenses)| Done (Ch 8) |
+| Auth: register / login / logout | Done (Ch 9) |
+| Dashboard (summary + history)  | Done        |
+| Date-range filtering           | Done        |
+| CRUD on expenses               | Done        |
+| Category analytics (charts)    | Done        |
 | Deployment                     | Pending     |
