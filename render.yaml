@@ -1,0 +1,26 @@
+# Render Blueprint for Spendly.
+# Deploy: push to GitHub, then in the Render dashboard choose
+# "New +" -> "Blueprint" and point it at this repo.
+services:
+  - type: web
+    name: spendly
+    runtime: python
+    # A paid plan is required for a persistent disk. On the free plan the
+    # filesystem is wiped on every deploy/restart, so the SQLite data would
+    # not survive. Drop to "free" only if you accept losing data.
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      # A strong random secret, generated once by Render and kept stable.
+      - key: SECRET_KEY
+        generateValue: true
+      # Store the SQLite file on the persistent disk mounted below.
+      - key: DATABASE_PATH
+        value: /var/data/spendly.db
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+    disk:
+      name: spendly-data
+      mountPath: /var/data
+      sizeGB: 1

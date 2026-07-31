@@ -4,11 +4,15 @@ Raw sqlite3 only — no ORM. All SQL lives here; routes call these helpers.
 Public functions (do not rename): get_db, init_db, seed_data.
 """
 
+import os
 import sqlite3
 
 from werkzeug.security import generate_password_hash
 
-DB_PATH = "spendly.db"
+# Where the SQLite file lives. In production, point this at a persistent
+# disk (e.g. /var/data/spendly.db on Render) via the DATABASE_PATH env var.
+# Locally it defaults to a file in the working directory.
+DB_PATH = os.environ.get("DATABASE_PATH", "spendly.db")
 
 
 def get_db():
@@ -184,6 +188,11 @@ def get_category_totals(user_id, start=None, end=None):
 
 def init_db():
     """Create tables if they don't already exist."""
+    # Make sure the directory for the database file exists (e.g. a mounted
+    # persistent disk in production). No-op for a bare filename locally.
+    parent = os.path.dirname(DB_PATH)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     db = get_db()
     db.execute(
         """
