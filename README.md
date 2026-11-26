@@ -1,150 +1,124 @@
 # Spendly
 
-A multi-user expense tracking web application built with Flask and SQLite. Users can register an account, log expenses with categories, and view period-wise spending summaries — with every query scoped to the authenticated user.
-
-**Live demo:** [ADD DEPLOYED URL]
+A multi-user expense tracking web app built with Flask and SQLite. Users register, log expenses by category, and
+see their spending totals for any date range, with every query scoped to the logged-in user.
 
 ---
 
 ## Features
 
-- **User accounts** — registration and login with session-based authentication
-- **Expense CRUD** — create, view, edit and delete expenses
-- **Categories** — tag each expense and break spending down by category
-- **Spending summaries** — period-wise totals and per-category aggregates
-- **Per-user data isolation** — no user can read or modify another user's records
+- **User accounts**: registration and login with session-based authentication; passwords are hashed (werkzeug)
+- **Expense CRUD**: add, edit and delete expenses
+- **Categories**: Food, Transport, Entertainment, Shopping, Bills, Health, Other
+- **Dashboard**: total spending and per-category totals for an optional date range, with category bars
+- **Per-user data isolation**: every expense query filters on the logged-in user, so nobody can read or change
+  another user's records
 
 ## Tech stack
 
 | Layer | Choice |
 |---|---|
-| Language | Python 3.11+ |
-| Web framework | Flask |
-| ORM / data layer | SQLAlchemy (Flask-SQLAlchemy) |
-| Database | SQLite |
+| Language | Python 3.11 |
+| Web framework | Flask 3.1 |
+| Data layer | Raw `sqlite3` with parameterized SQL (no ORM); all queries live in `database/db.py` |
+| Database | SQLite, with foreign keys enforced |
 | Templating | Jinja2 |
-| Testing | pytest (35 tests) |
+| Auth | Flask sessions + werkzeug password hashing |
+| Testing | pytest + pytest-flask (35 tests) |
+| Deployment | Render Blueprint (`render.yaml`) + gunicorn |
 
 ---
 
 ## Getting started
 
-### 1. Clone and enter the project
-
 ```bash
-git clone https://github.com/Prateekoog/spendly.git   # ⚠️ confirm the actual repo name
-cd spendly
-```
-
-### 2. Create and activate a virtual environment
-
-```bash
+git clone https://github.com/Prateekoog/Spendly-app.git
+cd Spendly-app
 python3 -m venv venv
-source venv/bin/activate        # macOS / Linux
-# venv\Scripts\activate         # Windows
-```
-
-### 3. Install dependencies
-
-```bash
+source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+python app.py                   # creates the tables on startup
 ```
 
-> ⚠️ If you don't have a `requirements.txt` yet, generate one inside the activated venv:
-> `pip freeze > requirements.txt`
+The app runs at `http://127.0.0.1:5001`.
 
-### 4. Configure environment variables
+**Optional demo data:** `python database/db.py` creates the tables and a demo account
+(`demo@spendly.com` / `demo123`) with a few sample expenses. It only runs if there are no users yet.
 
-Create a `.env` file in the project root:
+**Configuration** (environment variables, see `.env.example`):
 
-```
-SECRET_KEY=your-secret-key-here
-DATABASE_URL=sqlite:///spendly.db
-FLASK_ENV=development
-```
-
-`.env` is gitignored and is never committed.
-
-### 5. Initialise the database
-
-```bash
-python database.py        # ⚠️ replace with your actual DB init command / module
-```
-
-### 6. Run the application
-
-```bash
-flask run
-```
-
-The app will be available at `http://127.0.0.1:5000`.
+| Variable | Default | Purpose |
+|---|---|---|
+| `SECRET_KEY` | `dev-only-change-me` | Signs session cookies. Set a strong value in production. |
+| `DATABASE_PATH` | `spendly.db` | Where the SQLite file lives. |
 
 ---
 
 ## Running the tests
 
 ```bash
-pytest
-```
-
-For a verbose run with coverage of what each test covers:
-
-```bash
 pytest -v
 ```
 
-The suite contains 35 tests covering:
+The 35 tests cover:
 
-- **Authentication flows** — registration, login, logout, invalid credentials, duplicate accounts
-- **CRUD operations** — creating, reading, updating and deleting expenses
-- **Authorisation boundaries** — verifying one user cannot access another user's expenses
-- **Data-layer edge cases** — invalid input, empty states, and constraint violations
+- **Authentication (13)**: login success and failure, no user enumeration on bad logins, logout, login-required
+  redirects, and registration rules (duplicate email, short password, missing fields)
+- **Expenses (14)**: create and list, date-range filtering, summary and category totals, the add, edit and delete
+  routes, rejecting a bad amount, and that a user **cannot read, update or delete another user's expense**
+- **Database (8)**: init and seed are idempotent, foreign keys and unique emails are enforced, the seeded password
+  is hashed, and column types are correct
 
 ---
 
 ## Project structure
 
-> ⚠️ Replace this tree with the real output of `tree -L 2 -I 'venv|__pycache__|*.pyc'`
-
 ```
-spendly/
-├── app.py                  # application entry point and route registration
-├── database.py             # schema definition, connection handling, seed data
-├── models.py               # SQLAlchemy models (User, Expense)
-├── templates/              # Jinja2 templates
-├── static/                 # CSS and static assets
-├── tests/                  # pytest suite
-├── requirements.txt
-└── README.md
+app.py               Flask app: routes, login_required decorator, form validation
+database/db.py       all SQL: schema, seed data and query helpers (no ORM)
+templates/           Jinja2 pages: landing, login, register, dashboard, expense form, terms
+static/              CSS and JavaScript
+tests/               pytest suite: test_auth.py, test_expenses.py, test_db.py
+specs/               written feature specs (database, login and logout)
+.claude/             Claude Code slash commands (create-spec, seed-user) and a run-tests skill
+render.yaml          Render Blueprint: gunicorn start command, generated SECRET_KEY
 ```
 
 ---
 
 ## Data model
 
-Two normalised tables with a foreign-key relationship:
+- **users**: `id`, `name`, `email` (unique), `password_hash`, `created_at`
+- **expenses**: `id`, `user_id` (FK → `users.id`, `ON DELETE CASCADE`), `amount` (REAL), `category`,
+  `date` (ISO text), `description`
 
-- **users** — `id`, `username`, `email`, `password_hash`, `created_at`
-- **expenses** — `id`, `user_id` (FK → `users.id`), `amount`, `category`, `description`, `date`
-
-> ⚠️ Adjust the column lists above to match your actual schema.
-
-The foreign key on `expenses.user_id` is what makes per-user isolation enforceable at the database level rather than only in application code.
+The foreign key on `expenses.user_id` is enforced by SQLite, and the test suite checks that it is.
 
 ---
 
 ## Security notes
 
-- **Passwords** are stored as salted hashes; plaintext passwords are never written to the database or logs.
-- **Sessions** are signed with `SECRET_KEY`, which is loaded from the environment and not committed.
-- **SQL injection** — all database access uses parameterized queries / the ORM. No user input is ever concatenated into a query string.
-- **Authorisation** — every expense query filters on the session's `user_id`, so a user cannot read or modify another user's records by guessing an expense ID. This is covered explicitly in the test suite.
+- **Passwords** are stored as salted hashes, never in plain text.
+- **Sessions** are signed with `SECRET_KEY`, read from the environment. On Render, the Blueprint generates a strong one.
+- **SQL injection**: every query uses `?` placeholders. User input is never concatenated into SQL.
+- **Authorization**: expense lookups filter on both the expense id and the session's `user_id`, so guessing an
+  expense id gets you nothing. Tests cover read, update and delete.
+- **No user enumeration**: a wrong password and an unknown email give the same error.
 
 ---
 
-## Development approach
+## How it was built
 
-Built feature by feature on isolated Git branches, with each feature specified in a written markdown spec before implementation and merged to `main` only once its tests passed.
+Built spec-first with an AI coding agent (Claude Code). Each feature was written up as a markdown spec in
+`specs/` before it was implemented. Project rules live in `CLAUDE.md` files, custom slash commands
+(`/create-spec`, `/seed-user`) and a run-tests skill automate the repetitive steps, and every change was reviewed
+and checked against the test suite before deployment.
+
+## Deployment
+
+`render.yaml` is a Render Blueprint: it installs `requirements.txt`, starts the app with `gunicorn app:app`, and
+generates `SECRET_KEY`. It uses the free plan, which has no persistent disk, so the SQLite file resets whenever
+the service redeploys or restarts. For durable data, attach a disk and point `DATABASE_PATH` at it.
 
 ---
 
@@ -154,9 +128,3 @@ Built feature by feature on isolated Git branches, with each feature specified i
 - [ ] CSV export of expense history
 - [ ] Recurring expenses
 - [ ] Spending trend charts
-
----
-
-## License
-
-MIT
